@@ -3,7 +3,7 @@
 <head>
  <meta charset="UTF-8">
  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
- <meta name="apple-mobile-web-app-capable" content="yes">
+ 
  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
  <meta name="theme-color" content="#1e3a8a">
  <title>برنامج خالد المالي</title>
@@ -1525,7 +1525,7 @@
 
  @page {
  size: A4 portrait;
- margin: 13mm 15mm;
+ margin: 0;
  }
 
  @media print {
@@ -1560,7 +1560,7 @@
  .word-doc-sheet {
  width: 100%;
  border: none;
- padding: 0;
+ padding: 13mm 15mm;
  margin: 0;
  font-family: var(--doc-font, 'AL-Mohanad Bold', 'Mohanad Bold', 'AL-Mohanad', sans-serif);
  zoom: var(--doc-scale, 1);
@@ -5046,13 +5046,15 @@
   }
 
   function printCurrentSheet() {
-    if (!isInAppWebViewIOS()) {
+    let standalone = false;
+    try { standalone = isIOSDevice() && (window.navigator.standalone === true || window.matchMedia('(display-mode: standalone)').matches); } catch (e) {}
+    if (!isInAppWebViewIOS() && !standalone) {
       window.print();
       return;
     }
     showIosModal(
       'الطباعة غير متاحة هنا',
-      'برامج عرض HTML في الآيفون لا تدعم الطباعة. افتح البرنامج من رابط في متصفح Safari ثم اضغط طباعة.',
+      'الطباعة لا تعمل من أيقونة الشاشة الرئيسية ولا من برامج عرض HTML في الآيفون. افتح رابط البرنامج مباشرة في متصفح Safari ثم اضغط طباعة.',
       [{
         label: 'جرّب الطباعة المباشرة',
         color: '#1e3a8a',
