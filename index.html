@@ -2534,6 +2534,70 @@
  return [getQuickCalcMode(), g('qRank'), g('qMarboot'), g('qPrevRank'), g('qPrevMarboot'), g('qBaseSalary'), g('qPrevSalary')].join('|');
  }
 
+ function resolveQuickItemPeriod(itemId, isPromo, isFieldItem, startStr, endStr, periodDays) {
+ const hasCustomItemPeriod = !!document.getElementById('qItemPeriodChk_' + itemId)?.checked;
+ const itemStartPrefix = 'qItemStart_' + itemId;
+ const itemEndPrefix = 'qItemEnd_' + itemId;
+ const activeItemStart = hasCustomItemPeriod ? (document.getElementById(itemStartPrefix + 'Date')?.value || startStr) : startStr;
+ const activeItemEnd = hasCustomItemPeriod ? (document.getElementById(itemEndPrefix + 'Date')?.value || endStr) : endStr;
+ const activeItemDays = (activeItemStart && activeItemEnd && activeItemStart <= activeItemEnd)
+ ? (isFieldItem ? calculateFieldDaysByTable(activeItemStart, activeItemEnd).totalDays : calculate30DayBasis(activeItemStart, activeItemEnd))
+ : periodDays;
+ const noteEl = document.getElementById('qItemPeriodNote_' + itemId);
+ if (noteEl && hasCustomItemPeriod) {
+ noteEl.innerText = `فترة البدل: ${formatShortGregDate(activeItemStart)} إلى ${formatShortGregDate(activeItemEnd)} (${activeItemDays} يوم)`;
+ }
+ const itemPeriodMeta = hasCustomItemPeriod
+ ? {
+ hasSeparatePeriod: true,
+ startGregSlashAr: formatGregDateSlashAr(activeItemStart),
+ endGregSlashAr: formatGregDateSlashAr(activeItemEnd),
+ startHijriSlashAr: formatHijriDateSlashAr(itemStartPrefix),
+ endHijriSlashAr: formatHijriDateSlashAr(itemEndPrefix)
+ }
+ : { hasSeparatePeriod: false };
+
+ const stopRawStr = document.getElementById('qStopAmt_' + itemId)?.value || '';
+ const stopExtraAmt = isPromo ? casioRound(parsePlusExpression(stopRawStr)) : 0;
+ const hasStopExtra = isPromo && stopExtraAmt > 0;
+ const sumBar = document.getElementById('qStopSumBar_' + itemId);
+ const sumVal = document.getElementById('qStopSumVal_' + itemId);
+ const dateBox = document.getElementById('qStopDateBox_' + itemId);
+ const daysNote = document.getElementById('qStopDaysNote_' + itemId);
+ if (sumBar && sumVal) {
+ sumBar.style.display = hasStopExtra ? 'flex' : 'none';
+ sumVal.innerText = `${stopExtraAmt.toFixed(2)} ريال`;
+ }
+ if (dateBox) dateBox.style.display = hasStopExtra ? 'block' : 'none';
+ const stopStartPrefix = 'qStopStart_' + itemId;
+ const stopEndPrefix = 'qStopEnd_' + itemId;
+ const stopStartGreg = document.getElementById(stopStartPrefix + 'Date')?.value || startStr;
+ const stopEndGreg = document.getElementById(stopEndPrefix + 'Date')?.value || endStr;
+ const stopPeriodDays = (stopStartGreg && stopEndGreg && stopStartGreg <= stopEndGreg)
+ ? calculate30DayBasis(stopStartGreg, stopEndGreg)
+ : periodDays;
+ const shortPeriodLabel = `بداية ${formatShortGregDate(stopStartGreg)} نهاية ${formatShortGregDate(stopEndGreg)}`;
+ if (daysNote && hasStopExtra) {
+ daysNote.innerText = `${shortPeriodLabel} • المبلغ المضاف: ${stopExtraAmt.toFixed(2)} ريال (${stopPeriodDays} يوم)`;
+ }
+ const separatePeriodMeta = hasStopExtra
+ ? {
+ hasSeparatePeriod: true,
+ startGregSlashAr: formatGregDateSlashAr(stopStartGreg),
+ endGregSlashAr: formatGregDateSlashAr(stopEndGreg),
+ startHijriSlashAr: formatHijriDateSlashAr(stopStartPrefix),
+ endHijriSlashAr: formatHijriDateSlashAr(stopEndPrefix)
+ }
+ : itemPeriodMeta;
+ const stopAddedTag = hasStopExtra
+ ? `<div style="margin-top:4px; font-size:0.8rem; font-weight:800; color:#92400e;">مبلغ مضاف: ${stopExtraAmt.toFixed(2)} ريال • ${shortPeriodLabel}</div>`
+ : '';
+ const customPeriodTag = hasCustomItemPeriod
+ ? `<div style="margin-top:4px; font-size:0.78rem; font-weight:800; color:#1e3a8a;">فترة البدل: ${formatShortGregDate(activeItemStart)} إلى ${formatShortGregDate(activeItemEnd)} (${activeItemDays} يوم)</div>`
+ : '';
+ return { hasCustomItemPeriod, activeItemDays, stopExtraAmt, hasStopExtra, separatePeriodMeta, stopAddedTag, customPeriodTag };
+ }
+
  function resolveQuickBase(el, autoVal) {
  if (!el) return autoVal;
  if (el.dataset.manual === '1') {
@@ -2554,6 +2618,7 @@
 
  function onQuickCustBaseManual(el) {
  if (el) el.dataset.manual = '1';
+ clearQuickCustMamtManual(quickCustCardOf(el));
  recalcQuickAll();
  }
 
@@ -3121,7 +3186,15 @@
  base: c.querySelector('.q-cust-base')?.value || '',
  baseManual: c.querySelector('.q-cust-base')?.dataset.manual === '1',
  baseOld: c.querySelector('.q-cust-base-old')?.value || '',
- baseOldManual: c.querySelector('.q-cust-base-old')?.dataset.manual === '1'
+ baseOldManual: c.querySelector('.q-cust-base-old')?.dataset.manual === '1',
+ mamt: c.querySelector('.q-cust-mamt')?.value || '',
+ mamtManual: c.querySelector('.q-cust-mamt')?.dataset.manual === '1',
+ periodOn: !!document.getElementById('qItemPeriodChk_' + c.dataset.cid)?.checked,
+ pStart: document.getElementById('qItemStart_' + c.dataset.cid + 'Date')?.value || '',
+ pEnd: document.getElementById('qItemEnd_' + c.dataset.cid + 'Date')?.value || '',
+ stopAmt: document.getElementById('qStopAmt_' + c.dataset.cid)?.value || '',
+ stopStart: document.getElementById('qStopStart_' + c.dataset.cid + 'Date')?.value || '',
+ stopEnd: document.getElementById('qStopEnd_' + c.dataset.cid + 'Date')?.value || ''
  }));
  const quickExclusions = [...document.querySelectorAll('#quickExclusionsList .exc-card')].map(c => {
  const selVal = c.querySelector('.exc-type')?.value || '__custom__';
@@ -3378,6 +3451,21 @@
  if (cbN && c.baseManual) { cbN.value = c.base; cbN.dataset.manual = '1'; }
  const cbO = lastCust.querySelector('.q-cust-base-old');
  if (cbO && c.baseOldManual) { cbO.value = c.baseOld; cbO.dataset.manual = '1'; }
+ const cidR = lastCust.dataset.cid;
+ const cmR = lastCust.querySelector('.q-cust-mamt');
+ if (cmR && c.mamtManual) { cmR.value = c.mamt; cmR.dataset.manual = '1'; }
+ const cpChk = document.getElementById('qItemPeriodChk_' + cidR);
+ if (cpChk && c.periodOn) {
+ cpChk.checked = true;
+ const cpInp = document.getElementById('qItemPeriodInputs_' + cidR);
+ if (cpInp) cpInp.style.display = 'block';
+ }
+ if (c.pStart) applyDateToPrefix('qItemStart_' + cidR, c.pStart);
+ if (c.pEnd) applyDateToPrefix('qItemEnd_' + cidR, c.pEnd);
+ const csEl = document.getElementById('qStopAmt_' + cidR);
+ if (csEl && c.stopAmt) csEl.value = c.stopAmt;
+ if (c.stopStart) applyDateToPrefix('qStopStart_' + cidR, c.stopStart);
+ if (c.stopEnd) applyDateToPrefix('qStopEnd_' + cidR, c.stopEnd);
  }
  });
 
@@ -3498,6 +3586,12 @@
  const chk = document.getElementById('qItemPeriodChk_' + itemId);
  const box = document.getElementById('qItemPeriodInputs_' + itemId);
  if (box) box.style.display = chk?.checked ? 'block' : 'none';
+ if (chk?.checked) {
+ const mainStart = document.getElementById('qStartDate')?.value;
+ const mainEnd = document.getElementById('qEndDate')?.value;
+ if (mainStart) applyDateToPrefix('qItemStart_' + itemId, mainStart);
+ if (mainEnd) applyDateToPrefix('qItemEnd_' + itemId, mainEnd);
+ }
  recalcQuickAll();
  }
 
@@ -3958,13 +4052,15 @@
  const stopBox = document.getElementById('qStopBox_' + item.id);
  if (stopBox) stopBox.style.display = isPromo ? 'block' : 'none';
  const periodBox = document.getElementById('qItemPeriodBox_' + item.id);
- if (periodBox) periodBox.style.display = isAppoint ? 'block' : 'none';
+ if (periodBox) periodBox.style.display = 'block';
  const baseOldWrap = document.getElementById('qBaseOldWrap_' + item.id);
  if (baseOldWrap) baseOldWrap.style.display = isPromo ? 'block' : 'none';
  });
  document.querySelectorAll('#quickCustomAllowancesList .custom-quick-card').forEach(card => {
  const cOldWrap = card.querySelector('.q-cust-base-old-wrap');
  if (cOldWrap) cOldWrap.style.display = isPromo ? 'block' : 'none';
+ const cStopBox = document.getElementById('qStopBox_' + card.dataset.cid);
+ if (cStopBox) cStopBox.style.display = isPromo ? 'block' : 'none';
  const amtInp = card.querySelector('.q-cust-amt');
  const pctInp = card.querySelector('.q-cust-pct');
  const promoBar = card.querySelector('.custom-promo-auto-bar');
@@ -4061,18 +4157,83 @@
  recalcQuickAll();
  }
 
+ let quickCustomSeq = 0;
+
+ function quickCustCardOf(el) {
+ return el && el.closest ? el.closest('.custom-quick-card') : null;
+ }
+
+ function clearQuickCustMamtManual(card) {
+ const m = card ? card.querySelector('.q-cust-mamt') : null;
+ if (m) m.dataset.manual = '';
+ }
+
+ function onQuickCustPctInput(el) {
+ const card = quickCustCardOf(el);
+ clearQuickCustMamtManual(card);
+ const sel = card ? card.querySelector('.q-cust-preset') : null;
+ if (sel) {
+ const v = String(parseFloat(el.value));
+ const has = [...sel.options].some(o => o.value !== 'custom' && o.value === v);
+ sel.value = has ? v : 'custom';
+ }
+ recalcQuickAll();
+ }
+
+ function onQuickCustPresetChange(sel) {
+ const card = quickCustCardOf(sel);
+ clearQuickCustMamtManual(card);
+ const pct = card ? card.querySelector('.q-cust-pct') : null;
+ if (pct) {
+ if (sel.value !== 'custom') pct.value = sel.value;
+ else pct.focus();
+ }
+ recalcQuickAll();
+ }
+
+ function onQuickCustAmtInput(el) {
+ clearQuickCustMamtManual(quickCustCardOf(el));
+ recalcQuickAll();
+ }
+
+ function onQuickCustMamtManual(el) {
+ if (el) el.dataset.manual = '1';
+ recalcQuickAll();
+ }
+
+ function resetQuickCustAuto(btn) {
+ const card = quickCustCardOf(btn);
+ if (card) {
+ ['.q-cust-mamt', '.q-cust-base', '.q-cust-base-old'].forEach(sel => {
+ const e = card.querySelector(sel);
+ if (e) e.dataset.manual = '';
+ });
+ }
+ recalcQuickAll();
+ }
+
  function addQuickCustomAllowanceRow(defaultName = '', defaultAmt = '', defaultPct = '10') {
  const list = document.getElementById('quickCustomAllowancesList');
  if (!list) return;
  const isPromo = getQuickCalcMode() === 'promo';
+ const cid = 'c' + (++quickCustomSeq);
  const card = document.createElement('div');
  card.className = 'custom-quick-card';
+ card.dataset.cid = cid;
+ const presets = [5, 7, 10, 15, 20, 25, 30, 35, 40, 50];
+ const dp = parseFloat(defaultPct);
+ const presetOptions = presets.map(p => `<option value="${p}" ${p === dp ? 'selected' : ''}>${p}%</option>`).join('')
+ + `<option value="custom" ${presets.includes(dp) ? '' : 'selected'}>نسبة مخصصة...</option>`;
  card.innerHTML = `
  <div class="custom-quick-row">
  <input type="text" class="q-cust-name" value="${defaultName}" placeholder="اسم البدل" oninput="recalcQuickAll()">
- <input type="number" class="q-cust-amt" value="${defaultAmt}" placeholder="المبلغ" step="any" style="display:${isPromo ? 'none' : 'block'};" oninput="recalcQuickAll()">
- <input type="number" class="q-cust-pct" value="${defaultPct}" placeholder="${isPromo ? 'النسبة % (مثال 10)' : 'النسبة %'}" step="any" oninput="recalcQuickAll()">
+ <input type="number" class="q-cust-amt" value="${defaultAmt}" placeholder="المبلغ" step="any" style="display:${isPromo ? 'none' : 'block'};" oninput="onQuickCustAmtInput(this)">
+ <input type="number" class="q-cust-pct" value="${defaultPct}" placeholder="${isPromo ? 'النسبة % (مثال 10)' : 'النسبة %'}" step="any" oninput="onQuickCustPctInput(this)">
  <button type="button" class="btn-remove" onclick="removeQuickCustomRow(this)">×</button>
+ </div>
+ <div style="margin-top:6px;">
+ <span class="mini-label">نسب جاهزة</span>
+ <select class="q-cust-preset" onchange="onQuickCustPresetChange(this)">${presetOptions}</select>
  </div>
  <div class="custom-base-row" style="display:grid; grid-template-columns:1fr 1fr; gap:8px; margin-top:6px;">
  <div>
@@ -4084,12 +4245,28 @@
  <input type="number" class="q-cust-base-old" step="any" placeholder="تلقائي" oninput="onQuickCustBaseManual(this)">
  </div>
  </div>
+ <div style="margin-top:6px;">
+ <div style="display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:3px;">
+ <span class="mini-label" style="margin:0;">المبلغ الشهري (يتغير تلقائياً مع النسبة والمربوط — ويمكن تعديله يدوياً)</span>
+ <button type="button" class="btn-mini-cal" onclick="resetQuickCustAuto(this)">رجوع للتلقائي</button>
+ </div>
+ <input type="number" class="q-cust-mamt" step="any" placeholder="تلقائي" oninput="onQuickCustMamtManual(this)">
+ </div>
+ <div style="margin-top:6px;">
+ ${buildAppointItemPeriodBoxHtml(cid, true)}
+ ${buildStopBoxHtml(cid, isPromo)}
+ </div>
  <div class="custom-promo-auto-bar" style="display:${isPromo ? 'flex' : 'none'};">
  <span class="q-cust-promo-formula">فرق الترقية التلقائي: 0.00/شهر</span>
  <span class="q-cust-promo-earned">0.00 ريال</span>
  </div>
  `;
  list.appendChild(card);
+ const sIso = document.getElementById('qStartDate')?.value || '2026-05-17';
+ const eIso = document.getElementById('qEndDate')?.value || '2026-12-30';
+ const [sy, sm, sd] = sIso.split('-').map(Number);
+ const [ey, em, ed] = eIso.split('-').map(Number);
+ initStopDateSelectorsForItem(cid, new Date(sy, sm - 1, sd), new Date(ey, em - 1, ed));
  recalcQuickAll();
  }
 
@@ -4198,7 +4375,7 @@
  const startPrefix = 'qItemStart_' + itemId;
  const endPrefix = 'qItemEnd_' + itemId;
  return `
- <div class="item-custom-period-box" id="qItemPeriodBox_${itemId}" style="display:${isAppoint ? 'block' : 'none'};">
+ <div class="item-custom-period-box" id="qItemPeriodBox_${itemId}" style="display:block;">
  <div class="item-period-toggle-row">
  <label for="qItemPeriodChk_${itemId}">
  <input type="checkbox" id="qItemPeriodChk_${itemId}" onchange="toggleItemCustomPeriod('${itemId}')">
@@ -4436,7 +4613,7 @@
  const stopBox = document.getElementById('qStopBox_' + id);
  if (stopBox) stopBox.style.display = isPromo ? 'block' : 'none';
  const periodBox = document.getElementById('qItemPeriodBox_' + id);
- if (periodBox) periodBox.style.display = isAppoint ? 'block' : 'none';
+ if (periodBox) periodBox.style.display = 'block';
  } else {
  card.classList.remove('active');
  ctrl.style.display = 'none';
@@ -4505,7 +4682,7 @@
 
  const sigNow = quickSigNow();
  if (sigNow !== lastQuickSig) {
- document.querySelectorAll('[id^="qAmt_"], [id^="qBase_"], [id^="qBaseOld_"], .q-cust-base, .q-cust-base-old').forEach(e => { e.dataset.manual = ''; });
+ document.querySelectorAll('[id^="qAmt_"], [id^="qBase_"], [id^="qBaseOld_"], .q-cust-base, .q-cust-base-old, .q-cust-mamt').forEach(e => { e.dataset.manual = ''; });
  lastQuickSig = sigNow;
  }
 
@@ -4575,7 +4752,7 @@
  const chk = document.getElementById('qChk_' + item.id);
  if (!chk || !chk.checked) return;
 
- const hasCustomItemPeriod = isAppoint && !!document.getElementById('qItemPeriodChk_' + item.id)?.checked;
+ const hasCustomItemPeriod = !!document.getElementById('qItemPeriodChk_' + item.id)?.checked;
  const itemStartPrefix = 'qItemStart_' + item.id;
  const itemEndPrefix = 'qItemEnd_' + item.id;
  const activeItemStart = hasCustomItemPeriod
@@ -4791,11 +4968,18 @@
  });
 
  document.querySelectorAll('#quickCustomAllowancesList .custom-quick-card').forEach((card, idx) => {
+ const cid = card.dataset.cid;
+ const cNameTyped = !!card.querySelector('.q-cust-name')?.value.trim();
  const cName = card.querySelector('.q-cust-name')?.value.trim() || `بدل مخصص ${idx + 1}`;
  const cAmt = parseFloat(card.querySelector('.q-cust-amt')?.value);
  const cPct = parseFloat(card.querySelector('.q-cust-pct')?.value);
  const fSpan = card.querySelector('.q-cust-promo-formula');
  const eSpan = card.querySelector('.q-cust-promo-earned');
+ const mamtEl = card.querySelector('.q-cust-mamt');
+ const isFieldItem = isFieldDailyAllowanceName(cName);
+ const per = resolveQuickItemPeriod(cid, isPromo, isFieldItem, startStr, endStr, periodDays);
+ const days = per.activeItemDays;
+ const manualM = !!mamtEl && mamtEl.dataset.manual === '1' && !isNaN(parseFloat(mamtEl.value));
 
  if (isPromo) {
  const pctVal = !isNaN(cPct) ? cPct : 0;
@@ -4803,21 +4987,26 @@
  const cBaseOld = resolveQuickBase(card.querySelector('.q-cust-base-old'), prevFirstStepSalary);
  const newMonthly = cBaseNew * (pctVal / 100);
  const oldMonthly = cBaseOld * (pctVal / 100);
- const monthlyDiff = newMonthly - oldMonthly;
- const earned = casioRound((monthlyDiff / 30) * periodDays);
+ const autoMonthly = newMonthly - oldMonthly;
+ const monthlyDiff = manualM ? parseFloat(mamtEl.value) : autoMonthly;
+ if (mamtEl && !manualM) mamtEl.value = fmtMoney(autoMonthly);
+ const baseEarned = casioRound((monthlyDiff / 30) * days);
+ const earned = casioRound(baseEarned + per.stopExtraAmt);
 
  if (fSpan) fSpan.innerText = `(${cBaseNew} × ${pctVal}% = ${fmtMoney(newMonthly)}) - (${cBaseOld} × ${pctVal}% = ${fmtMoney(oldMonthly)}) = ${fmtMoney(monthlyDiff)}/شهر`;
  if (eSpan) eSpan.innerText = `${earned.toFixed(2)} ريال`;
 
- if (pctVal !== 0) {
+ if (pctVal !== 0 || manualM || per.hasStopExtra) {
  total = casioRound(total + earned);
- const itemLabel = `فرق ${cName} ${pctVal}%`;
- reportItems.push({ type: itemLabel, amount: earned, hasSeparatePeriod: false });
+ const itemLabel = pctVal !== 0 ? `فرق ${cName} ${pctVal}%` : `فرق ${cName}`;
+ reportItems.push({ type: itemLabel, amount: earned, ...per.separatePeriodMeta });
  cardsHtml.push(`
  <div class="quick-result-card">
  <div>
  <div style="font-weight:700; font-size:0.95rem;">${itemLabel}</div>
- <small style="color:#64748b;">(${cBaseNew} × ${pctVal}% = ${fmtMoney(newMonthly)} - ${cBaseOld} × ${pctVal}% = ${fmtMoney(oldMonthly)} ← الفرق ${fmtMoney(monthlyDiff)} ÷ 30 × ${periodDays} يوم)</small>
+ <small style="color:#64748b;">(${cBaseNew} × ${pctVal}% = ${fmtMoney(newMonthly)} - ${cBaseOld} × ${pctVal}% = ${fmtMoney(oldMonthly)} ← الفرق ${fmtMoney(monthlyDiff)} ÷ 30 × ${days} يوم)</small>
+ ${per.customPeriodTag}
+ ${per.stopAddedTag}
  </div>
  <strong>${earned.toFixed(2)} ريال</strong>
  </div>
@@ -4827,37 +5016,42 @@
  if (fSpan) fSpan.innerText = '';
  if (eSpan) eSpan.innerText = '';
  const cBaseA = resolveQuickBase(card.querySelector('.q-cust-base'), firstStepSalary);
- const cNameTyped = !!card.querySelector('.q-cust-name')?.value.trim();
- if ((isNaN(cAmt) || cAmt <= 0) && cNameTyped && !isNaN(cPct) && cPct > 0 && cBaseA > 0) {
- const earnedB = casioRound(((cBaseA * (cPct / 100)) / 30) * periodDays);
- total = casioRound(total + earnedB);
- reportItems.push({ type: `${cName} ${cPct}%`, amount: earnedB, hasSeparatePeriod: false });
- cardsHtml.push(`
- <div class="quick-result-card">
- <div>
- <div style="font-weight:700; font-size:0.95rem;">${cName} (${cPct}%)</div>
- <small style="color:#64748b;">(المربوط: ${cBaseA} × ${cPct}% ÷ 30 × ${periodDays} يوم)</small>
- </div>
- <strong>${earnedB.toFixed(2)} ريال</strong>
- </div>
- `);
- } else if (!isNaN(cAmt) && cAmt > 0) {
  const hasPct = !isNaN(cPct) && cPct > 0;
- const effMonthly = hasPct ? (cAmt * (cPct / 100)) : cAmt;
- const earned = isFieldDailyAllowanceName(cName)
- ? casioRound(effMonthly * periodDays)
- : casioRound((effMonthly / 30) * periodDays);
+ let kind = '';
+ let autoMonthly = 0;
+ if (!isNaN(cAmt) && cAmt > 0) {
+ kind = 'amt';
+ autoMonthly = hasPct ? (cAmt * (cPct / 100)) : cAmt;
+ } else if (cNameTyped && hasPct && cBaseA > 0) {
+ kind = 'base';
+ autoMonthly = cBaseA * (cPct / 100);
+ }
+ const monthlyUsed = manualM ? parseFloat(mamtEl.value) : autoMonthly;
+ if (mamtEl && !manualM) mamtEl.value = kind ? fmtMoney(autoMonthly) : '';
+
+ if (monthlyUsed > 0 || per.hasStopExtra) {
+ const perDay = isFieldItem && kind === 'amt';
+ const baseEarned = perDay ? casioRound(monthlyUsed * days) : casioRound((monthlyUsed / 30) * days);
+ const earned = casioRound(baseEarned + per.stopExtraAmt);
  total = casioRound(total + earned);
- reportItems.push({ type: cName, amount: earned, hasSeparatePeriod: false });
+ const typeLabel = (kind === 'base') ? `${cName} ${cPct}%` : cName;
+ reportItems.push({ type: typeLabel, amount: earned, ...per.separatePeriodMeta });
+ let formulaStr;
+ if (manualM) {
+ formulaStr = perDay ? `(${fmtMoney(monthlyUsed)} × ${days} يوم)` : `(المبلغ الشهري ${fmtMoney(monthlyUsed)} ÷ 30 × ${days} يوم)`;
+ } else if (kind === 'base') {
+ formulaStr = `(المربوط: ${cBaseA} × ${cPct}% ÷ 30 × ${days} يوم)`;
+ } else {
  const pctText = hasPct ? ` × ${cPct}%` : '';
- const formulaStr = isFieldDailyAllowanceName(cName)
- ? `(${cAmt}${pctText} × ${periodDays} يوم)`
- : `(${cAmt}${pctText} ÷ 30 × ${periodDays} يوم)`;
+ formulaStr = perDay ? `(${cAmt}${pctText} × ${days} يوم)` : `(${cAmt}${pctText} ÷ 30 × ${days} يوم)`;
+ }
  cardsHtml.push(`
  <div class="quick-result-card">
  <div>
- <div style="font-weight:700; font-size:0.95rem;">${cName}</div>
+ <div style="font-weight:700; font-size:0.95rem;">${typeLabel}</div>
  <small style="color:#64748b;">${formulaStr}</small>
+ ${per.customPeriodTag}
+ ${per.stopAddedTag}
  </div>
  <strong>${earned.toFixed(2)} ريال</strong>
  </div>
